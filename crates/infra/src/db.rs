@@ -1,7 +1,8 @@
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use app_core::{CoreError, NewNote, Note};
+use parking_lot::Mutex;
 use rusqlite::Connection;
 
 /// Thread-safe SQLite database wrapper with versioned migrations.
@@ -64,10 +65,7 @@ impl Database {
 
     /// Inserts a validated note and returns the persisted record.
     pub fn create_note(&self, note: &NewNote) -> Result<Note, CoreError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| CoreError::Storage("database mutex poisoned".to_owned()))?;
+        let conn = self.conn.lock();
         conn.execute(
             "INSERT INTO notes (title) VALUES (?1)",
             rusqlite::params![note.title()],
@@ -84,10 +82,7 @@ impl Database {
 
     /// Lists all notes ordered by newest first.
     pub fn list_notes(&self) -> Result<Vec<Note>, CoreError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| CoreError::Storage("database mutex poisoned".to_owned()))?;
+        let conn = self.conn.lock();
         let mut stmt = conn
             .prepare("SELECT id, title, completed, created_at FROM notes ORDER BY id DESC")
             .map_err(|err| CoreError::Storage(format!("failed to prepare list query: {err}")))?;
@@ -100,10 +95,7 @@ impl Database {
 
     /// Toggles the `completed` status of a note by `id`.
     pub fn toggle_note(&self, id: i64) -> Result<Note, CoreError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| CoreError::Storage("database mutex poisoned".to_owned()))?;
+        let conn = self.conn.lock();
         let updated = conn
             .execute(
                 "UPDATE notes SET completed = 1 - completed WHERE id = ?1",
@@ -123,10 +115,7 @@ impl Database {
 
     /// Deletes a note by `id`.
     pub fn delete_note(&self, id: i64) -> Result<(), CoreError> {
-        let conn = self
-            .conn
-            .lock()
-            .map_err(|_| CoreError::Storage("database mutex poisoned".to_owned()))?;
+        let conn = self.conn.lock();
         let deleted = conn
             .execute("DELETE FROM notes WHERE id = ?1", rusqlite::params![id])
             .map_err(|err| CoreError::Storage(format!("failed to delete note: {err}")))?;
@@ -155,7 +144,7 @@ mod tests {
     fn test_migrations_are_idempotent() {
         let db = Database::open_in_memory().expect("open in memory");
         {
-            let conn = db.conn.lock().expect("lock");
+            let conn = db.conn.lock();
             Database::migrate(&conn).expect("second migration run should succeed");
             let version: i64 = conn
                 .query_row("PRAGMA user_version", [], |row| row.get(0))
