@@ -172,7 +172,7 @@ impl WorkspaceView {
     fn save_config_async(&self) {
         let store = self.config_store.clone();
         let cfg = self.config.clone();
-        self.runtime.spawn(async move {
+        self.runtime.spawn_blocking(move || {
             if let Err(err) = store.save(&cfg) {
                 tracing::warn!(%err, "failed to persist config");
             }
@@ -186,8 +186,8 @@ impl WorkspaceView {
         H: FnOnce(&mut Self, T, &mut Context<'_, Self>) + 'static,
     {
         let (tx, rx) = async_channel::bounded(1);
-        self.runtime.spawn(async move {
-            let _ = tx.send(work()).await;
+        self.runtime.spawn_blocking(move || {
+            let _ = tx.send_blocking(work());
         });
 
         let window_handle = self.window_handle;

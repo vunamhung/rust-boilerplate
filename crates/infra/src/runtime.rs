@@ -28,6 +28,14 @@ impl AsyncRuntime {
     {
         self.runtime.spawn(fut);
     }
+
+    /// Runs a blocking closure on Tokio's dedicated blocking thread pool.
+    pub fn spawn_blocking<F>(&self, work: F)
+    where
+        F: FnOnce() + Send + 'static,
+    {
+        self.runtime.spawn_blocking(work);
+    }
 }
 
 #[cfg(test)]
