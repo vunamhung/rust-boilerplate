@@ -25,6 +25,10 @@ fmt:
 deny:
     cargo deny check
 
+# Check documentation links and warnings
+doc:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+
 # Build optimized distribution binary
 dist:
     cargo build --profile dist -p rust-boilerplate

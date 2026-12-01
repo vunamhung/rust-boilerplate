@@ -1,3 +1,5 @@
+//! Pure domain models, settings, and typed errors independent of UI and I/O.
+
 pub mod error;
 pub mod models;
 pub mod settings;

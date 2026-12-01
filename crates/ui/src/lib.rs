@@ -1,3 +1,5 @@
+//! GPUI presentation layer: embedded assets, localization, theme, and desktop views.
+
 rust_i18n::i18n!("../../assets/locales", fallback = "en");
 
 pub mod assets;

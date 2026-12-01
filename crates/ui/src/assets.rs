@@ -9,6 +9,7 @@ use rust_embed::RustEmbed;
 struct CustomAssets;
 
 /// Combined asset source serving custom embedded icons with `gpui-kit` defaults as fallback.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct EmbeddedAssets;
 
 impl AssetSource for EmbeddedAssets {

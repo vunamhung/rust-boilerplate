@@ -5,7 +5,7 @@ use app_core::{CoreError, NewNote, Note};
 use rusqlite::Connection;
 
 /// Thread-safe SQLite database wrapper with versioned migrations.
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub struct Database {
     conn: Arc<Mutex<Connection>>,
 }
