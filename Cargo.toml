@@ -23,6 +23,9 @@ anyhow = "1"
 async-channel = "2"
 dirs = "6"
 gpui-kit = { version = "0.12.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+jiff = "1"
+mimalloc = "0.1"
+nucleo-matcher = "0.3"
 rusqlite = { version = "0.32", features = ["bundled"] }
 rust-embed = "8"
 rust-i18n = "3"
@@ -34,6 +37,7 @@ toml = "0.8"
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tray-icon = "0.27"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

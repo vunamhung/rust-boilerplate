@@ -1,7 +1,7 @@
-use app_core::{Note, ThemePreference};
+use app_core::{ThemePreference, format_unix_timestamp};
 use gpui_kit::base::{Selectable as _, StyledExt as _};
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _,
+    ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     input::{Input, InputState},
@@ -56,35 +56,46 @@ pub fn render_sidebar(
         )
 }
 
-/// Renders the notes input bar and scrollable notes list.
+/// Renders the notes input bar, fuzzy search bar, and virtualized notes list.
 pub fn render_notes(
-    notes: &[Note],
+    all_empty: bool,
+    filtered_count: usize,
     note_input: &Entity<InputState>,
+    search_input: &Entity<InputState>,
     cx: &mut Context<'_, WorkspaceView>,
 ) -> impl IntoElement {
-    let list_body = if notes.is_empty() {
+    let list_body = if all_empty {
         div()
             .py_6()
             .text_sm()
             .text_color(cx.theme().muted_foreground)
             .child(t!("notes.empty").into_owned())
             .into_any_element()
+    } else if filtered_count == 0 {
+        div()
+            .py_6()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(t!("notes.no_matches").into_owned())
+            .into_any_element()
     } else {
         uniform_list(
             "notes-list",
-            notes.len(),
+            filtered_count,
             cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
-                this.notes()[range]
+                this.filtered_notes()[range]
                     .iter()
                     .map(|note| {
                         let id = note.id;
                         let uid = u64::try_from(id).unwrap_or_default();
+                        let timestamp = format_unix_timestamp(note.created_at);
                         div().pb_2().child(
                             div()
                                 .id(("note-row", uid))
                                 .flex()
                                 .items_center()
                                 .justify_between()
+                                .gap_3()
                                 .px_3()
                                 .py_2()
                                 .rounded_md()
@@ -99,13 +110,25 @@ pub fn render_notes(
                                         })),
                                 )
                                 .child(
-                                    Button::new(("note-del", uid))
-                                        .ghost()
-                                        .xsmall()
-                                        .icon(IconName::Delete)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.delete_note(id, cx);
-                                        })),
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(cx.theme().muted_foreground)
+                                                .child(timestamp),
+                                        )
+                                        .child(
+                                            Button::new(("note-del", uid))
+                                                .ghost()
+                                                .xsmall()
+                                                .icon(IconName::Delete)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.delete_note(id, cx);
+                                                })),
+                                        ),
                                 ),
                         )
                     })
@@ -135,6 +158,11 @@ pub fn render_notes(
                         .label(t!("notes.add").into_owned())
                         .on_click(cx.listener(|this, _, window, cx| this.submit_note(window, cx))),
                 ),
+        )
+        .child(
+            Input::new(search_input)
+                .cleanable(true)
+                .prefix(Icon::new(IconName::Search).small()),
         )
         .child(list_body)
 }

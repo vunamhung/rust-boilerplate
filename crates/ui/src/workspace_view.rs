@@ -1,4 +1,6 @@
-use app_core::{AppConfig, CoreError, NewNote, Note, ThemePreference, WindowGeometry};
+use app_core::{
+    AppConfig, CoreError, NewNote, Note, ThemePreference, WindowGeometry, fuzzy_filter,
+};
 use app_infra::{AsyncRuntime, ConfigStore, Database};
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
@@ -33,7 +35,10 @@ pub struct WorkspaceView {
     focus_handle: FocusHandle,
     section: ActiveSection,
     notes: Vec<Note>,
+    filtered_notes: Vec<Note>,
+    search_query: String,
     note_input: Entity<InputState>,
+    search_input: Entity<InputState>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -54,6 +59,17 @@ impl WorkspaceView {
                 this.submit_note(window, cx);
             }
         });
+
+        let search_placeholder = t!("notes.search_placeholder").into_owned();
+        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder));
+        let search_sub = cx.subscribe_in(&search_input, window, |this, state, event, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.search_query = state.read(cx).value().to_string();
+                this.recompute_filter();
+                cx.notify();
+            }
+        });
+
         let bounds_sub = cx.observe_window_bounds(window, |this, window, _| {
             let size = window.bounds().size;
             let next = WindowGeometry {
@@ -81,17 +97,20 @@ impl WorkspaceView {
             focus_handle,
             section: ActiveSection::Notes,
             notes: Vec::new(),
+            filtered_notes: Vec::new(),
+            search_query: String::new(),
             note_input,
-            _subscriptions: vec![input_sub, bounds_sub],
+            search_input,
+            _subscriptions: vec![input_sub, search_sub, bounds_sub],
         };
         view.refresh_notes(cx);
         view
     }
 
-    /// Returns the loaded notes slice for rendering.
+    /// Returns the filtered notes slice for virtualized rendering.
     #[must_use]
-    pub fn notes(&self) -> &[Note] {
-        &self.notes
+    pub fn filtered_notes(&self) -> &[Note] {
+        &self.filtered_notes
     }
 
     /// Switches the active sidebar section.
@@ -130,6 +149,7 @@ impl WorkspaceView {
             move || db.create_note(&valid),
             |view, note, cx| {
                 view.notes.insert(0, note);
+                view.recompute_filter();
                 cx.notify();
             },
         );
@@ -145,6 +165,7 @@ impl WorkspaceView {
                 if let Some(item) = view.notes.iter_mut().find(|n| n.id == updated.id) {
                     *item = updated;
                 }
+                view.recompute_filter();
                 cx.notify();
             },
         );
@@ -158,9 +179,17 @@ impl WorkspaceView {
             move || db.delete_note(id),
             move |view, (), cx| {
                 view.notes.retain(|n| n.id != id);
+                view.recompute_filter();
                 cx.notify();
             },
         );
+    }
+
+    fn recompute_filter(&mut self) {
+        self.filtered_notes = fuzzy_filter(&self.notes, &self.search_query, |n| &n.title)
+            .into_iter()
+            .cloned()
+            .collect();
     }
 
     fn refresh_notes(&mut self, cx: &mut Context<'_, Self>) {
@@ -170,6 +199,7 @@ impl WorkspaceView {
             move || db.list_notes(),
             |view, notes, cx| {
                 view.notes = notes;
+                view.recompute_filter();
                 cx.notify();
             },
         );
@@ -218,9 +248,14 @@ impl WorkspaceView {
 impl Render for WorkspaceView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let content = match self.section {
-            ActiveSection::Notes => {
-                render_notes(&self.notes, &self.note_input, cx).into_any_element()
-            }
+            ActiveSection::Notes => render_notes(
+                self.notes.is_empty(),
+                self.filtered_notes.len(),
+                &self.note_input,
+                &self.search_input,
+                cx,
+            )
+            .into_any_element(),
             ActiveSection::Settings => render_settings(self.config.theme, cx).into_any_element(),
         };
 

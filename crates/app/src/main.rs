@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod panic_hook;
+mod tray;
 
 use std::path::PathBuf;
 
@@ -8,6 +9,11 @@ use anyhow::Context as _;
 use app_infra::{AsyncRuntime, ConfigStore, Database, init_logging};
 use app_ui::{EmbeddedAssets, WorkspaceView, apply_theme, init_i18n};
 use gpui_kit::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+
+use crate::tray::{SystemTray, TrayAction};
+
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 const APP_ID: &str = "rust-boilerplate";
 
@@ -57,8 +63,9 @@ fn run() -> anyhow::Result<()> {
                 ..WindowOptions::default()
             };
 
+            let mut view_entity = None;
             if let Err(err) = gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| {
+                let entity = cx.new(|cx| {
                     WorkspaceView::new(
                         config.clone(),
                         config_store.clone(),
@@ -67,9 +74,37 @@ fn run() -> anyhow::Result<()> {
                         window,
                         cx,
                     )
-                })
+                });
+                view_entity = Some(entity.clone());
+                entity
             }) {
                 tracing::error!(?err, "failed to open main window");
+            }
+
+            match SystemTray::new() {
+                Ok((tray, tray_rx)) => {
+                    cx.spawn(async move |cx| {
+                        let _tray = tray;
+                        while let Ok(action) = tray_rx.recv().await {
+                            match action {
+                                TrayAction::ShowWindow => {
+                                    cx.update(|cx| cx.activate(true));
+                                }
+                                TrayAction::ToggleTheme => {
+                                    if let Some(ref view) = view_entity {
+                                        view.update(cx, WorkspaceView::toggle_theme);
+                                    }
+                                }
+                                TrayAction::Quit => {
+                                    cx.update(|cx| cx.quit());
+                                    break;
+                                }
+                            }
+                        }
+                    })
+                    .detach();
+                }
+                Err(err) => tracing::warn!(%err, "failed to initialize system tray"),
             }
         });
 
