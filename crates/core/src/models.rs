@@ -49,6 +49,9 @@ mod tests {
     #[test]
     fn test_note_title_trims_whitespace() {
         let note = NewNote::try_new("  Ship GPUI app  ");
-        assert_eq!(note.map(|n| n.title().to_owned()), Ok("Ship GPUI app".to_owned()));
+        assert_eq!(
+            note.map(|n| n.title().to_owned()),
+            Ok("Ship GPUI app".to_owned())
+        );
     }
 }

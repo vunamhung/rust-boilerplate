@@ -39,7 +39,7 @@ impl ConfigStore {
         Ok(cfg)
     }
 
-    /// Persists config to disk, creating parent directories if needed.
+    /// Persists config atomically to disk, creating parent directories if needed.
     pub fn save(&self, cfg: &AppConfig) -> Result<(), CoreError> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)
@@ -47,8 +47,18 @@ impl ConfigStore {
         }
         let encoded = toml::to_string_pretty(cfg)
             .map_err(|err| CoreError::Config(format!("failed to serialize config: {err}")))?;
-        fs::write(&self.path, encoded)
-            .map_err(|err| CoreError::Config(format!("failed to write config: {err}")))?;
+
+        let file_name = self
+            .path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("config.toml");
+        let tmp_path = self.path.with_file_name(format!(".{file_name}.tmp"));
+
+        fs::write(&tmp_path, encoded)
+            .map_err(|err| CoreError::Config(format!("failed to write temp config: {err}")))?;
+        fs::rename(&tmp_path, &self.path)
+            .map_err(|err| CoreError::Config(format!("failed to replace config: {err}")))?;
         Ok(())
     }
 }
