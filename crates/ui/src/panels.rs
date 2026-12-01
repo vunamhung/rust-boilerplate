@@ -8,8 +8,8 @@ use gpui_kit::component::{
     radio::RadioGroup,
 };
 use gpui_kit::{
-    Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, div, px,
+    Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div,
+    px, uniform_list,
 };
 use rust_i18n::t;
 
@@ -70,45 +70,51 @@ pub fn render_notes(
             .child(t!("notes.empty").into_owned())
             .into_any_element()
     } else {
-        div()
-            .id("notes-list")
-            .flex_1()
-            .overflow_y_scroll()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .children(notes.iter().map(|note| {
-                let id = note.id;
-                let uid = u64::try_from(id).unwrap_or_default();
-                div()
-                    .id(("note-row", uid))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px_3()
-                    .py_2()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .child(
-                        Checkbox::new(("note-chk", uid))
-                            .checked(note.completed)
-                            .label(note.title.clone())
-                            .on_change(cx.listener(move |this, _, _, cx| {
-                                this.toggle_note(id, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(("note-del", uid))
-                            .ghost()
-                            .xsmall()
-                            .icon(IconName::Delete)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.delete_note(id, cx);
-                            })),
-                    )
-            }))
-            .into_any_element()
+        uniform_list(
+            "notes-list",
+            notes.len(),
+            cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+                this.notes()[range]
+                    .iter()
+                    .map(|note| {
+                        let id = note.id;
+                        let uid = u64::try_from(id).unwrap_or_default();
+                        div().pb_2().child(
+                            div()
+                                .id(("note-row", uid))
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .px_3()
+                                .py_2()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(cx.theme().border)
+                                .child(
+                                    Checkbox::new(("note-chk", uid))
+                                        .checked(note.completed)
+                                        .label(note.title.clone())
+                                        .on_change(cx.listener(move |this, _, _, cx| {
+                                            this.toggle_note(id, cx);
+                                        })),
+                                )
+                                .child(
+                                    Button::new(("note-del", uid))
+                                        .ghost()
+                                        .xsmall()
+                                        .icon(IconName::Delete)
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.delete_note(id, cx);
+                                        })),
+                                ),
+                        )
+                    })
+                    .collect()
+            }),
+        )
+        .flex_1()
+        .size_full()
+        .into_any_element()
     };
 
     div()

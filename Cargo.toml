@@ -59,6 +59,11 @@ opt-level = 2
 lto = "thin"
 strip = "symbols"
 
+[profile.profiling]
+inherits = "release"
+debug = "line-tables-only"
+strip = "none"
+
 [profile.dist]
 inherits = "release"
 lto = "fat"

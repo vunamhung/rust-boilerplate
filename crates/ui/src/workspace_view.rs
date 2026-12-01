@@ -88,6 +88,12 @@ impl WorkspaceView {
         view
     }
 
+    /// Returns the loaded notes slice for rendering.
+    #[must_use]
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
+    }
+
     /// Switches the active sidebar section.
     pub fn set_section(&mut self, section: ActiveSection, cx: &mut Context<'_, Self>) {
         self.section = section;

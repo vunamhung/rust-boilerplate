@@ -29,6 +29,10 @@ deny:
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 
+# Build release binary with line-table debug symbols for flamegraphs/samply
+profile:
+    cargo build --profile profiling -p rust-boilerplate
+
 # Build optimized distribution binary
 dist:
     cargo build --profile dist -p rust-boilerplate
