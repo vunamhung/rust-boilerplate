@@ -1,61 +1,105 @@
-use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::{Context, Entity, ParentElement as _, Styled as _, Window, div};
+use gpui::{
+    Context, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px, rgba,
+};
 use rust_i18n::t;
 
+use crate::primitives::{ButtonVariant, button};
+use crate::theme::theme;
 use crate::workspace_view::{ActiveSection, WorkspaceView};
 
-/// Opens the quick-action command palette dialog (`Cmd/Ctrl+K`).
-pub fn open_command_palette(
-    entity: Entity<WorkspaceView>,
-    window: &mut Window,
-    cx: &mut Context<'_, WorkspaceView>,
-) {
-    window.open_dialog(cx, move |dialog, _, _| {
-        let e_notes = entity.clone();
-        let e_settings = entity.clone();
-        let e_theme = entity.clone();
-        dialog
-            .title(t!("command.palette_title").into_owned())
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .child(t!("command.palette_hint").into_owned())
-                    .child(
-                        Button::new("cmd-notes")
-                            .ghost()
-                            .label(t!("sidebar.notes").into_owned())
-                            .on_click(move |_, window, cx| {
-                                e_notes.update(cx, |view, cx| {
-                                    view.set_section(ActiveSection::Notes, cx);
-                                });
-                                window.close_dialog(cx);
-                            }),
-                    )
-                    .child(
-                        Button::new("cmd-settings")
-                            .ghost()
-                            .label(t!("sidebar.settings").into_owned())
-                            .on_click(move |_, window, cx| {
-                                e_settings.update(cx, |view, cx| {
-                                    view.set_section(ActiveSection::Settings, cx);
-                                });
-                                window.close_dialog(cx);
-                            }),
-                    )
-                    .child(
-                        Button::new("cmd-theme")
-                            .ghost()
-                            .label(t!("theme.toggle").into_owned())
-                            .on_click(move |_, window, cx| {
-                                e_theme.update(cx, |view, cx| {
-                                    view.toggle_theme(cx);
-                                });
-                                window.close_dialog(cx);
-                            }),
-                    ),
-            )
-    });
+/// Renders the pure-GPUI Command Palette modal overlay (`Cmd/Ctrl+K`).
+pub fn render_command_palette(cx: &mut Context<'_, WorkspaceView>) -> impl IntoElement {
+    let colors = theme(cx);
+
+    div()
+        .id("command-palette-backdrop")
+        .absolute()
+        .inset_0()
+        .bg(rgba(0x0000_0080))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_click(cx.listener(|this, _, _, cx| this.close_palette(cx)))
+        .child(
+            div()
+                .id("command-palette-card")
+                .w(px(400.0))
+                .p_4()
+                .rounded_lg()
+                .border_1()
+                .border_color(colors.border)
+                .bg(colors.surface)
+                .flex()
+                .flex_col()
+                .gap_3()
+                .on_click(|_, _, _| {})
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .text_base()
+                                .text_color(colors.foreground)
+                                .child(t!("command.palette_title").into_owned()),
+                        )
+                        .child(
+                            button("cmd-close", "✕", ButtonVariant::Ghost, false, colors)
+                                .on_click(cx.listener(|this, _, _, cx| this.close_palette(cx))),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(colors.muted_foreground)
+                        .child(t!("command.palette_hint").into_owned()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(
+                            button(
+                                "cmd-notes",
+                                t!("sidebar.notes").into_owned(),
+                                ButtonVariant::Ghost,
+                                false,
+                                colors,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_section(ActiveSection::Notes, cx);
+                                this.close_palette(cx);
+                            })),
+                        )
+                        .child(
+                            button(
+                                "cmd-settings",
+                                t!("sidebar.settings").into_owned(),
+                                ButtonVariant::Ghost,
+                                false,
+                                colors,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.set_section(ActiveSection::Settings, cx);
+                                this.close_palette(cx);
+                            })),
+                        )
+                        .child(
+                            button(
+                                "cmd-theme",
+                                t!("theme.toggle").into_owned(),
+                                ButtonVariant::Ghost,
+                                false,
+                                colors,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_theme(cx);
+                                this.close_palette(cx);
+                            })),
+                        ),
+                ),
+        )
 }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use anyhow::Context as _;
 use app_infra::{AsyncRuntime, ConfigStore, Database, init_logging};
 use app_ui::{EmbeddedAssets, WorkspaceView, apply_theme, init_i18n};
-use gpui_kit::{AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
+use gpui::{AppContext as _, Application, Bounds, WindowBounds, WindowOptions, px, size};
 
 use crate::tray::{SystemTray, TrayAction};
 
@@ -47,10 +47,9 @@ fn run() -> anyhow::Result<()> {
     let initial_theme = config.theme;
     let initial_window = config.window.clamped();
 
-    gpui_kit::application()
+    Application::new()
         .with_assets(EmbeddedAssets)
         .run(move |cx| {
-            gpui_kit::init(cx);
             apply_theme(initial_theme, cx);
 
             let bounds = Bounds::centered(
@@ -64,7 +63,7 @@ fn run() -> anyhow::Result<()> {
             };
 
             let mut view_entity = None;
-            if let Err(err) = gpui_kit::open_window(options, cx, |window, cx| {
+            if let Err(err) = cx.open_window(options, |window, cx| {
                 let entity = cx.new(|cx| {
                     WorkspaceView::new(
                         config.clone(),
@@ -92,7 +91,7 @@ fn run() -> anyhow::Result<()> {
                                 }
                                 TrayAction::ToggleTheme => {
                                     if let Some(ref view) = view_entity {
-                                        view.update(cx, WorkspaceView::toggle_theme);
+                                        let _ = view.update(cx, WorkspaceView::toggle_theme);
                                     }
                                 }
                                 TrayAction::Quit => {

@@ -1,22 +1,20 @@
+use std::time::Duration;
+
 use app_core::{
     AppConfig, CoreError, NewNote, Note, ThemePreference, WindowGeometry, fuzzy_filter,
 };
 use app_infra::{AsyncRuntime, ConfigStore, Database};
-use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
-    button::Button,
-    input::{InputEvent, InputState},
-    notification::Notification,
-};
-use gpui_kit::{
-    AnyWindowHandle, AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Subscription, Window, div,
+use gpui::{
+    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, ParentElement as _, Render, Styled as _, Subscription, Window, div, px,
 };
 use rust_i18n::t;
 
-use crate::command_palette::open_command_palette;
+use crate::command_palette::render_command_palette;
 use crate::panels::{render_notes, render_settings, render_sidebar};
-use crate::theme::{apply_theme, next_theme_preference};
+use crate::primitives::{ButtonVariant, button};
+use crate::text_input::{TextInput, TextInputEvent};
+use crate::theme::{apply_theme, next_theme_preference, theme};
 
 /// Active navigation section inside the main workspace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,20 +23,21 @@ pub enum ActiveSection {
     Settings,
 }
 
-/// Main desktop workspace view demonstrating `gpui-kit`, async SQLite CRUD, and theme persistence.
+/// Main desktop workspace view built with pure GPUI, async SQLite CRUD, and theme persistence.
 pub struct WorkspaceView {
     config: AppConfig,
     config_store: ConfigStore,
     db: Database,
     runtime: AsyncRuntime,
-    window_handle: AnyWindowHandle,
     focus_handle: FocusHandle,
     section: ActiveSection,
+    palette_open: bool,
+    toast: Option<String>,
     notes: Vec<Note>,
     filtered_notes: Vec<Note>,
     search_query: String,
-    note_input: Entity<InputState>,
-    search_input: Entity<InputState>,
+    note_input: Entity<TextInput>,
+    search_input: Entity<TextInput>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -53,18 +52,18 @@ impl WorkspaceView {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let placeholder = t!("notes.placeholder").into_owned();
-        let note_input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder));
-        let input_sub = cx.subscribe_in(&note_input, window, |this, _, event, window, cx| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
-                this.submit_note(window, cx);
+        let note_input = cx.new(|cx| TextInput::new(placeholder, cx));
+        let input_sub = cx.subscribe(&note_input, |this, _, event, cx| {
+            if matches!(event, TextInputEvent::Submit) {
+                this.submit_note(cx);
             }
         });
 
         let search_placeholder = t!("notes.search_placeholder").into_owned();
-        let search_input = cx.new(|cx| InputState::new(window, cx).placeholder(search_placeholder));
-        let search_sub = cx.subscribe_in(&search_input, window, |this, state, event, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.search_query = state.read(cx).value().to_string();
+        let search_input = cx.new(|cx| TextInput::new(search_placeholder, cx));
+        let search_sub = cx.subscribe(&search_input, |this, state, event, cx| {
+            if matches!(event, TextInputEvent::Change) {
+                this.search_query = state.read(cx).value().to_owned();
                 this.recompute_filter();
                 cx.notify();
             }
@@ -86,16 +85,17 @@ impl WorkspaceView {
         });
 
         let focus_handle = cx.focus_handle();
-        focus_handle.focus(window, cx);
+        focus_handle.focus(window);
 
         let mut view = Self {
             config,
             config_store,
             db,
             runtime,
-            window_handle: window.window_handle(),
             focus_handle,
             section: ActiveSection::Notes,
+            palette_open: false,
+            toast: None,
             notes: Vec::new(),
             filtered_notes: Vec::new(),
             search_query: String::new(),
@@ -119,6 +119,12 @@ impl WorkspaceView {
         cx.notify();
     }
 
+    /// Closes the command palette overlay.
+    pub fn close_palette(&mut self, cx: &mut Context<'_, Self>) {
+        self.palette_open = false;
+        cx.notify();
+    }
+
     /// Cycles between light and dark themes and saves the preference.
     pub fn toggle_theme(&mut self, cx: &mut Context<'_, Self>) {
         let next = next_theme_preference(self.config.theme);
@@ -134,15 +140,15 @@ impl WorkspaceView {
     }
 
     /// Validates and persists a new note from the input field.
-    pub fn submit_note(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let raw = self.note_input.read(cx).value().to_string();
+    pub fn submit_note(&mut self, cx: &mut Context<'_, Self>) {
+        let raw = self.note_input.read(cx).value().to_owned();
         let Ok(valid) = NewNote::try_new(raw) else {
-            window.push_notification(Notification::error(t!("notes.empty_error").as_ref()), cx);
+            self.show_toast(t!("notes.empty_error").into_owned(), cx);
             return;
         };
 
         self.note_input
-            .update(cx, |state, cx| state.set_value("", window, cx));
+            .update(cx, |state, cx| state.set_value("", cx));
         let db = self.db.clone();
         self.spawn_db_task(
             cx,
@@ -183,6 +189,19 @@ impl WorkspaceView {
                 cx.notify();
             },
         );
+    }
+
+    fn show_toast(&mut self, message: String, cx: &mut Context<'_, Self>) {
+        self.toast = Some(message);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            let _ = this.update(cx, |view, cx| {
+                view.toast = None;
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn recompute_filter(&mut self) {
@@ -226,16 +245,13 @@ impl WorkspaceView {
             let _ = tx.send_blocking(work());
         });
 
-        let window_handle = self.window_handle;
         cx.spawn(async move |this, cx| match rx.recv().await {
             Ok(Ok(value)) => {
                 let _ = this.update(cx, |view, cx| on_ok(view, value, cx));
             }
             Ok(Err(err)) => {
                 tracing::error!(%err, "database operation failed");
-                let _ = window_handle.update(cx, |_, window, cx| {
-                    window.push_notification(Notification::error(err.to_string()), cx);
-                });
+                let _ = this.update(cx, |view, cx| view.show_toast(err.to_string(), cx));
             }
             Err(_) => {
                 tracing::warn!("background database task channel closed");
@@ -247,6 +263,7 @@ impl WorkspaceView {
 
 impl Render for WorkspaceView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let colors = theme(cx);
         let content = match self.section {
             ActiveSection::Notes => render_notes(
                 self.notes.is_empty(),
@@ -262,15 +279,19 @@ impl Render for WorkspaceView {
         div()
             .id("workspace-root")
             .track_focus(&self.focus_handle)
+            .relative()
             .size_full()
             .flex()
-            .bg(cx.theme().background)
-            .text_color(cx.theme().foreground)
-            .on_key_down(cx.listener(|_this, event: &KeyDownEvent, window, cx| {
+            .bg(colors.background)
+            .text_color(colors.foreground)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let cmd_or_ctrl =
                     event.keystroke.modifiers.platform || event.keystroke.modifiers.control;
                 if cmd_or_ctrl && event.keystroke.key == "k" {
-                    open_command_palette(cx.entity().clone(), window, cx);
+                    this.palette_open = !this.palette_open;
+                    cx.notify();
+                } else if event.keystroke.key == "escape" && this.palette_open {
+                    this.close_palette(cx);
                 }
             }))
             .child(render_sidebar(self.section, cx))
@@ -288,36 +309,64 @@ impl Render for WorkspaceView {
                             .flex()
                             .items_center()
                             .justify_between()
-                            .child(div().text_sm().child(t!("app.subtitle").into_owned()))
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(colors.muted_foreground)
+                                    .child(t!("app.subtitle").into_owned()),
+                            )
                             .child(
                                 div()
                                     .flex()
                                     .gap_2()
                                     .child(
-                                        Button::new("cmd-palette-btn")
-                                            .small()
-                                            .icon(IconName::Search)
-                                            .label(t!("command.open_palette").into_owned())
-                                            .on_click(cx.listener(|_, _, window, cx| {
-                                                open_command_palette(
-                                                    cx.entity().clone(),
-                                                    window,
-                                                    cx,
-                                                );
-                                            })),
+                                        button(
+                                            "cmd-palette-btn",
+                                            t!("command.open_palette").into_owned(),
+                                            ButtonVariant::Ghost,
+                                            false,
+                                            colors,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.palette_open = true;
+                                                cx.notify();
+                                            }),
+                                        ),
                                     )
                                     .child(
-                                        Button::new("theme-toggle-btn")
-                                            .small()
-                                            .icon(IconName::Sun)
-                                            .label(t!("theme.toggle").into_owned())
-                                            .on_click(
-                                                cx.listener(|this, _, _, cx| this.toggle_theme(cx)),
-                                            ),
+                                        button(
+                                            "theme-toggle-btn",
+                                            t!("theme.toggle").into_owned(),
+                                            ButtonVariant::Ghost,
+                                            false,
+                                            colors,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.toggle_theme(cx);
+                                            }),
+                                        ),
                                     ),
                             ),
                     )
                     .child(content),
             )
+            .when(self.palette_open, |el| el.child(render_command_palette(cx)))
+            .when_some(self.toast.as_ref(), |el, msg| {
+                el.child(
+                    div()
+                        .absolute()
+                        .bottom(px(16.0))
+                        .right(px(16.0))
+                        .px_4()
+                        .py_2()
+                        .rounded_md()
+                        .bg(colors.danger)
+                        .text_sm()
+                        .text_color(colors.accent_foreground)
+                        .child(msg.clone()),
+                )
+            })
     }
 }
