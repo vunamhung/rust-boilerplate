@@ -4,9 +4,11 @@ use app_core::{
     AppConfig, CoreError, NewNote, Note, ThemePreference, WindowGeometry, fuzzy_filter,
 };
 use app_infra::{AsyncRuntime, ConfigStore, Database};
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Render, Styled as _, Subscription, Window, div, px,
+    KeyDownEvent, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div, px,
 };
 use rust_i18n::t;
 
@@ -63,7 +65,7 @@ impl WorkspaceView {
         let search_input = cx.new(|cx| TextInput::new(search_placeholder, cx));
         let search_sub = cx.subscribe(&search_input, |this, state, event, cx| {
             if matches!(event, TextInputEvent::Change) {
-                this.search_query = state.read(cx).value().to_owned();
+                state.read(cx).value().clone_into(&mut this.search_query);
                 this.recompute_filter();
                 cx.notify();
             }
@@ -259,6 +261,50 @@ impl WorkspaceView {
         })
         .detach();
     }
+
+    fn render_header(
+        colors: crate::theme::ThemeColors,
+        cx: &mut Context<'_, Self>,
+    ) -> impl IntoElement {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(colors.muted_foreground)
+                    .child(t!("app.subtitle").into_owned()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .gap_2()
+                    .child(
+                        button(
+                            "cmd-palette-btn",
+                            t!("command.open_palette").into_owned(),
+                            ButtonVariant::Ghost,
+                            false,
+                            colors,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.palette_open = true;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        button(
+                            "theme-toggle-btn",
+                            t!("theme.toggle").into_owned(),
+                            ButtonVariant::Ghost,
+                            false,
+                            colors,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_theme(cx))),
+                    ),
+            )
+    }
 }
 
 impl Render for WorkspaceView {
@@ -304,52 +350,7 @@ impl Render for WorkspaceView {
                     .flex_col()
                     .p_4()
                     .gap_4()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(colors.muted_foreground)
-                                    .child(t!("app.subtitle").into_owned()),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .gap_2()
-                                    .child(
-                                        button(
-                                            "cmd-palette-btn",
-                                            t!("command.open_palette").into_owned(),
-                                            ButtonVariant::Ghost,
-                                            false,
-                                            colors,
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.palette_open = true;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        button(
-                                            "theme-toggle-btn",
-                                            t!("theme.toggle").into_owned(),
-                                            ButtonVariant::Ghost,
-                                            false,
-                                            colors,
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.toggle_theme(cx);
-                                            }),
-                                        ),
-                                    ),
-                            ),
-                    )
+                    .child(Self::render_header(colors, cx))
                     .child(content),
             )
             .when(self.palette_open, |el| el.child(render_command_palette(cx)))

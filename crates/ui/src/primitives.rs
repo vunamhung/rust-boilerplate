@@ -1,6 +1,6 @@
 use gpui::{
-    Div, ElementId, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, div, px,
+    Div, ElementId, InteractiveElement as _, ParentElement as _, SharedString, Stateful,
+    Styled as _, div, px,
 };
 
 use crate::theme::ThemeColors;

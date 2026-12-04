@@ -1,7 +1,7 @@
 use app_core::{ThemePreference, format_unix_timestamp};
 use gpui::{
-    Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, div,
-    px, uniform_list,
+    Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px, uniform_list,
 };
 use rust_i18n::t;
 
@@ -65,92 +65,38 @@ pub fn render_notes(
     cx: &mut Context<'_, WorkspaceView>,
 ) -> impl IntoElement {
     let colors = theme(cx);
-    let list_body =
-        if all_empty {
-            div()
-                .py_6()
-                .text_sm()
-                .text_color(colors.muted_foreground)
-                .child(t!("notes.empty").into_owned())
-                .into_any_element()
-        } else if filtered_count == 0 {
-            div()
-                .py_6()
-                .text_sm()
-                .text_color(colors.muted_foreground)
-                .child(t!("notes.no_matches").into_owned())
-                .into_any_element()
-        } else {
-            uniform_list(
-                "notes-list",
-                filtered_count,
-                cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
-                    let colors = theme(cx);
-                    this.filtered_notes()[range]
-                        .iter()
-                        .map(|note| {
-                            let id = note.id;
-                            let uid = u64::try_from(id).unwrap_or_default();
-                            let timestamp = format_unix_timestamp(note.created_at);
-                            div().pb_2().child(
-                                div()
-                                    .id(("note-row", uid))
-                                    .flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_3()
-                                    .px_3()
-                                    .py_2()
-                                    .rounded_md()
-                                    .border_1()
-                                    .border_color(colors.border)
-                                    .bg(colors.surface)
-                                    .child(
-                                        checkbox(
-                                            ("note-chk", uid),
-                                            note.completed,
-                                            note.title.clone(),
-                                            colors,
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.toggle_note(id, cx);
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(colors.muted_foreground)
-                                                    .child(timestamp),
-                                            )
-                                            .child(
-                                                button(
-                                                    ("note-del", uid),
-                                                    "✕",
-                                                    ButtonVariant::Ghost,
-                                                    false,
-                                                    colors,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.delete_note(id, cx);
-                                                })),
-                                            ),
-                                    ),
-                            )
-                        })
-                        .collect()
-                }),
-            )
-            .flex_1()
-            .size_full()
+    let list_body = if all_empty {
+        div()
+            .py_6()
+            .text_sm()
+            .text_color(colors.muted_foreground)
+            .child(t!("notes.empty").into_owned())
             .into_any_element()
-        };
+    } else if filtered_count == 0 {
+        div()
+            .py_6()
+            .text_sm()
+            .text_color(colors.muted_foreground)
+            .child(t!("notes.no_matches").into_owned())
+            .into_any_element()
+    } else {
+        uniform_list(
+            "notes-list",
+            filtered_count,
+            cx.processor(|this, range: std::ops::Range<usize>, _window, cx| {
+                let colors = theme(cx);
+                let slice = &this.filtered_notes()[range];
+                let mut rows = Vec::with_capacity(slice.len());
+                for note in slice {
+                    rows.push(render_note_row(note, colors, cx));
+                }
+                rows
+            }),
+        )
+        .flex_1()
+        .size_full()
+        .into_any_element()
+    };
 
     div()
         .flex()
@@ -177,6 +123,55 @@ pub fn render_notes(
         )
         .child(search_input.clone())
         .child(list_body)
+}
+
+fn render_note_row(
+    note: &app_core::Note,
+    colors: crate::theme::ThemeColors,
+    cx: &mut Context<'_, WorkspaceView>,
+) -> Div {
+    let id = note.id;
+    let uid = u64::try_from(id).unwrap_or_default();
+    let timestamp = format_unix_timestamp(note.created_at);
+    div().pb_2().child(
+        div()
+            .id(("note-row", uid))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .px_3()
+            .py_2()
+            .rounded_md()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.surface)
+            .child(
+                checkbox(
+                    ("note-chk", uid),
+                    note.completed,
+                    note.title.clone(),
+                    colors,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.toggle_note(id, cx))),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(colors.muted_foreground)
+                            .child(timestamp),
+                    )
+                    .child(
+                        button(("note-del", uid), "✕", ButtonVariant::Ghost, false, colors)
+                            .on_click(cx.listener(move |this, _, _, cx| this.delete_note(id, cx))),
+                    ),
+            ),
+    )
 }
 
 /// Renders the preferences panel.

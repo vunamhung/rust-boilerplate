@@ -87,7 +87,7 @@ fn run() -> anyhow::Result<()> {
                         while let Ok(action) = tray_rx.recv().await {
                             match action {
                                 TrayAction::ShowWindow => {
-                                    cx.update(|cx| cx.activate(true));
+                                    let _ = cx.update(|cx| cx.activate(true));
                                 }
                                 TrayAction::ToggleTheme => {
                                     if let Some(ref view) = view_entity {
@@ -95,7 +95,7 @@ fn run() -> anyhow::Result<()> {
                                     }
                                 }
                                 TrayAction::Quit => {
-                                    cx.update(|cx| cx.quit());
+                                    let _ = cx.update(|cx| cx.quit());
                                     break;
                                 }
                             }

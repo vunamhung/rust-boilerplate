@@ -20,15 +20,15 @@ impl ThemeColors {
     #[must_use]
     pub fn light() -> Self {
         Self {
-            background: rgb(0xFAFA_FA).into(),
-            surface: rgb(0xFFFF_FF).into(),
-            surface_hover: rgb(0xF4F4_F5).into(),
-            border: rgb(0xE4E4_E7).into(),
-            foreground: rgb(0x1818_1B).into(),
-            muted_foreground: rgb(0x7171_7A).into(),
-            accent: rgb(0x2563_EB).into(),
-            accent_foreground: rgb(0xFFFF_FF).into(),
-            danger: rgb(0xDC26_26).into(),
+            background: rgb(0x00FA_FAFA).into(),
+            surface: rgb(0x00FF_FFFF).into(),
+            surface_hover: rgb(0x00F4_F4F5).into(),
+            border: rgb(0x00E4_E4E7).into(),
+            foreground: rgb(0x0018_181B).into(),
+            muted_foreground: rgb(0x0071_717A).into(),
+            accent: rgb(0x0025_63EB).into(),
+            accent_foreground: rgb(0x00FF_FFFF).into(),
+            danger: rgb(0x00DC_2626).into(),
         }
     }
 
@@ -36,15 +36,15 @@ impl ThemeColors {
     #[must_use]
     pub fn dark() -> Self {
         Self {
-            background: rgb(0x0909_0B).into(),
-            surface: rgb(0x1818_1B).into(),
-            surface_hover: rgb(0x2727_2A).into(),
-            border: rgb(0x2727_2A).into(),
-            foreground: rgb(0xFAFA_FA).into(),
-            muted_foreground: rgb(0xA1A1_AA).into(),
-            accent: rgb(0x3B82_F6).into(),
-            accent_foreground: rgb(0xFFFF_FF).into(),
-            danger: rgb(0xEF44_44).into(),
+            background: rgb(0x0009_090B).into(),
+            surface: rgb(0x0018_181B).into(),
+            surface_hover: rgb(0x0027_272A).into(),
+            border: rgb(0x0027_272A).into(),
+            foreground: rgb(0x00FA_FAFA).into(),
+            muted_foreground: rgb(0x00A1_A1AA).into(),
+            accent: rgb(0x003B_82F6).into(),
+            accent_foreground: rgb(0x00FF_FFFF).into(),
+            danger: rgb(0x00EF_4444).into(),
         }
     }
 }
